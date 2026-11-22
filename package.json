@@ -1,12 +1,15 @@
 {
   "name": "ferreteria-bn-backend",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Backend REST de la Ferretería BN (DSY1104 Desarrollo Fullstack II)",
   "main": "server.js",
-  "engines": { "node": ">=20.6" },
+  "engines": {
+    "node": ">=20.6"
+  },
   "scripts": {
     "start": "node --env-file=.env server.js",
-    "dev": "node --env-file=.env --watch server.js"
+    "dev": "node --env-file=.env --watch server.js",
+    "crear-admin": "node --env-file=.env scripts/crear-admin.js"
   },
   "license": "ISC",
   "dependencies": {
@@ -14,6 +17,7 @@
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
-    "pg": "^8.16.0"
+    "pg": "^8.16.0",
+    "swagger-ui-express": "^5.0.1"
   }
 }

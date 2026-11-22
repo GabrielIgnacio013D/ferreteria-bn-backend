@@ -20,17 +20,17 @@ Backend REST del proyecto semestral **Ferretería BN** · DSY1104 Desarrollo Ful
 | Tema | Decisión | Justificación (resumen) | Estado |
 |---|---|---|---|
 | Lenguaje y framework | Node.js + Express | Mismo lenguaje que el frontend; ya trabajado en la guía 18 | Implementado |
-| Ejecución | EC2 (proceso Node mantenido activo) | Más simple de depurar que Lambda con API Gateway; ya se usó en la guía 18 | Propuesto |
-| Base de datos | PostgreSQL en Amazon RDS | Datos relacionales (usuarios, productos, solicitudes); RDS sin acceso público | Diseñado |
-| Acceso a datos | `pg` con consultas parametrizadas | Evita inyección SQL | Implementado (por probar) |
-| Contraseñas | Hash con bcrypt, usando la biblioteca `bcryptjs` | Ver sección 7 | Implementado (por probar) |
-| Autenticación | JWT firmado (HS256) con `jsonwebtoken`, vigencia de 15 minutos | Ver sección 7 | Implementado (por probar) |
-| Documentación de API | OpenAPI + Swagger UI | _Pendiente_ | Propuesto |
+| Ejecución | EC2 (proceso Node iniciado con `npm start`) | Más simple de depurar que Lambda con API Gateway; ya se usó en la guía 18 | Probado (inicio manual) |
+| Base de datos | PostgreSQL en Amazon RDS | Datos relacionales (usuarios, productos, solicitudes); RDS sin acceso público | Probado |
+| Acceso a datos | `pg` con consultas parametrizadas | Evita inyección SQL | Probado |
+| Contraseñas | Hash con bcrypt, usando la biblioteca `bcryptjs` | Ver sección 7 | Probado |
+| Autenticación | JWT firmado (HS256) con `jsonwebtoken`, vigencia de 15 minutos | Ver sección 7 | Probado |
+| Documentación de API | OpenAPI 3 + Swagger UI (`swagger-ui-express`) en `/api/docs` | Documentación viva que se prueba desde el navegador, con soporte de JWT | Implementado (por probar) |
 
 ## 4. Diseño de datos
 
 - **Diagrama entidad-relación:** `docs/diagrama-er.png` en este repositorio. _[Pendiente: subirlo a Drive y pegar aquí el enlace con acceso de lectura para el docente]_
-- **Script SQL:** `docs/schema.sql` (tablas, restricciones y datos iniciales de prueba). _Escrito, aún no ejecutado en RDS._
+- **Script SQL:** `docs/schema.sql` (tablas, restricciones y datos iniciales de prueba). Ejecutado en RDS, en la base `ferreteria_bn`: se crearon las 6 tablas y los datos iniciales, verificados con una consulta.
 - **Entidades:** `roles`, `usuarios`, `categorias`, `productos`, `solicitudes` y `detalle_solicitud`. Salen de los módulos del frontend: catálogo, administración de productos y categorías, ítems críticos, usuarios y solicitudes.
 
 ### Relaciones y cardinalidades
@@ -54,7 +54,7 @@ Backend REST del proyecto semestral **Ferretería BN** · DSY1104 Desarrollo Ful
 
 Los productos y categorías simulados del frontend pasan a `INSERT` iniciales en `schema.sql`. Los usuarios no se cargan por SQL: se crean desde la API para guardar la contraseña con hash. Todo lo guardado en la base persiste cuando se reinicia el backend.
 
-- **Estado:** diseñado. Pendiente: ejecutar el script en RDS y verificar.
+- **Estado:** implementado y probado en RDS.
 
 ## 5. Organización y responsabilidades
 
@@ -78,14 +78,20 @@ Leyenda: Propuesto → Diseñado → Implementado → Probado.
 
 | Método y ruta | Uso | Permiso | Pantalla del frontend | Estado |
 |---|---|---|---|---|
-| `GET /api/health` | Estado del servicio y de la base | Público | — | Implementado (por probar) |
-| `POST /api/auth/register` | Registro de cliente (rol asignado por el servidor) | Público | Registro | Implementado (por probar) |
-| `POST /api/auth/login` | Inicio de sesión, entrega JWT | Público | Login | Implementado (por probar) |
-| `GET /api/auth/me` | Datos del usuario autenticado | Autenticado (Bearer JWT) | Perfil | Implementado (por probar) |
-| `GET /api/productos` | Catálogo (solo productos activos) | Público | Inicio, Categorías | Implementado (por probar) |
-| `GET /api/productos/:id` | Detalle de producto | Público | Detalle de producto | Implementado (por probar) |
+| `GET /api/health` | Estado del servicio y de la base | Público | — | Probado |
+| `POST /api/auth/register` | Registro de cliente (rol asignado por el servidor) | Público | Registro | Probado |
+| `POST /api/auth/login` | Inicio de sesión, entrega JWT | Público | Login | Probado |
+| `GET /api/auth/me` | Datos del usuario autenticado | Autenticado (Bearer JWT) | Perfil | Probado |
+| `GET /api/productos` | Catálogo (solo productos activos) | Público | Inicio, Categorías | Probado |
+| `GET /api/productos/:id` | Detalle de producto | Público | Detalle de producto | Probado |
+| `GET /api/usuarios` | Listar usuarios | ADMIN | Admin de usuarios | Implementado (por probar) |
+| `POST /api/usuarios` | Crear usuario eligiendo su rol | ADMIN | Admin de usuarios | Implementado (por probar) |
+| `GET /api/usuarios/:id` | Consultar un usuario | ADMIN | Admin de usuarios | Implementado (por probar) |
+| `PUT /api/usuarios/:id` | Actualizar nombre, correo, rol y estado (y la contraseña, si se envía) | ADMIN | Admin de usuarios | Implementado (por probar) |
+| `DELETE /api/usuarios/:id` | Desactivar un usuario (no se borra el registro) | ADMIN | Admin de usuarios | Implementado (por probar) |
+| `GET /api/docs` | Swagger UI | Público | — | Implementado (por probar) |
 | `POST/PUT/DELETE /api/productos` | Administración de productos | ADMIN | Admin de productos | Propuesto |
-| `/api/categorias`, `/api/solicitudes`, `/api/usuarios` | Categorías, solicitudes y usuarios | Según rol | Admin y checkout | Propuesto |
+| `/api/categorias`, `/api/solicitudes` | Categorías y solicitudes | Según rol | Admin y checkout | Propuesto |
 
 **Contrato de ejemplo (datos ficticios).**
 
@@ -100,7 +106,8 @@ Respuesta `201`: `{ "id": 1, "nombre": "Ana Prueba", "correo": "ana@example.com"
 
 `GET /api/auth/me` · cabecera `Authorization: Bearer <jwt>`. Respuesta `200`: id, nombre, correo y rol. Errores: `401` token ausente, inválido o vencido.
 
-- **Swagger UI / OpenAPI:** _pendiente_. Cuando exista, aquí irá la ruta real y cómo abrirla.
+- **Swagger UI / OpenAPI:** `http://<IP-pública-de-EC2>:3000/api/docs` (en local, `http://localhost:3000/api/docs`). Implementado, por probar. Para probar una ruta protegida: ejecutar `POST /api/auth/login`, copiar el `accessToken`, pulsar **Authorize** y pegarlo sin la palabra Bearer. La especificación está en `src/docs/openapi.js`.
+- **Administrador inicial:** `npm run crear-admin -- <correo> "<nombre>"` con la variable `ADMIN_PASSWORD` definida (crea la cuenta o promueve una existente). El registro público nunca crea administradores.
 
 ## 7. Seguridad
 
@@ -117,7 +124,7 @@ Respuesta `201`: `{ "id": 1, "nombre": "Ana Prueba", "correo": "ana@example.com"
 - **Validación:** en cada ruta protegida se comprueba firma, algoritmo permitido, expiración, emisor y destinatario; luego se consulta al usuario en la base.
 - **Rol fuera del token:** el rol se lee de la base en cada solicitud. Así, un cambio de rol o la desactivación de una cuenta surten efecto de inmediato.
 - **Vigencia y cierre de sesión:** 15 minutos y sin refresh token; al vencer, se vuelve a iniciar sesión. Un token ya emitido no se puede revocar antes de su expiración; la mitigación es su vida corta y la verificación del estado `activo` en cada solicitud.
-- **En el frontend (propuesto):** el token se mantiene en memoria, no en localStorage; al recargar se pide login de nuevo.
+- **En el frontend (decisión para la EP3):** la sesión debe sobrevivir a una recarga de la página. El `accessToken` se guarda en `sessionStorage` (se borra al cerrar la pestaña, a diferencia de `localStorage`) y se envía en `Authorization: Bearer`. Riesgo asumido: un ataque XSS podría leer el token; se mitiga con la vigencia corta (15 minutos) y con que React escapa el contenido. Una alternativa más segura (cookie HttpOnly con renovación) queda como mejora futura. Si el backend responde 401, el frontend borra la sesión y vuelve al login.
 
 ### Roles y permisos (propuesto)
 
@@ -135,7 +142,7 @@ El backend comprueba rol y propiedad del registro en cada solicitud (`requerirRo
 
 ### Controles previstos (pendientes)
 
-HTTPS delante de la API, límite de intentos de login, validación más estricta de entrada, CORS restringido al origen del frontend (ya limitado a `http://localhost:5173`; ajustar al desplegar) y registros que excluyan contraseñas y tokens.
+HTTPS delante de la API, límite de intentos de login, validación más estricta de entrada, CORS restringido al origen del frontend (variable `CORS_ORIGINS` del `.env`; al desplegar debe ser la dirección pública exacta del frontend, con protocolo y puerto) y registros que excluyan contraseñas y tokens.
 
 - **Diagrama de secuencia (login y ruta protegida, con casos de rechazo):** `docs/diagrama-secuencia-jwt.png`. _[Pendiente: subirlo a Drive y pegar aquí el enlace]_
 
@@ -143,54 +150,70 @@ HTTPS delante de la API, límite de intentos de login, validación más estricta
 
 Requisitos: Node.js 20.6 o superior y una base PostgreSQL con el esquema de `docs/schema.sql` aplicado.
 
+### En local o en EC2
+
 ```bash
+git clone https://github.com/GabrielIgnacio013D/ferreteria-bn-backend.git
+cd ferreteria-bn-backend
 npm install
 cp .env.example .env      # completar valores (sin subir el .env)
-npm run dev               # http://localhost:3000
-curl http://localhost:3000/api/health
+npm start                 # http://localhost:3000
 ```
 
-Resultado esperado de `health`: `{"estado":"ok","servicio":"ferreteria-bn-backend","baseDeDatos":"ok"}`. Si la base no es alcanzable (por ejemplo, RDS privada desde un PC local), `baseDeDatos` indica `no disponible`.
+### Preparar la base en RDS (una sola vez)
 
-Despliegue en EC2: clonar el repositorio, `npm install`, crear el `.env` en el servidor y ejecutar `npm start`. _Pasos con evidencia: pendiente._
+```bash
+psql -h <endpoint-rds> -U postgres -d postgres -c "CREATE DATABASE ferreteria_bn;"
+psql -h <endpoint-rds> -U postgres -d ferreteria_bn -f docs/schema.sql
+```
+
+Ejecutar el esquema una sola vez: si se repite, los productos iniciales se duplican (ver dificultades). El `.env` se arma a partir de `.env.example`; el `JWT_SECRET` debe tener al menos 32 caracteres. La RDS no tiene acceso público: el backend debe ejecutarse en la misma VPC (EC2), y los secretos nunca se suben al repositorio.
 
 ### Pruebas realizadas
 
-_Todavía no se han ejecutado. Se completará esta tabla con los resultados reales._
+Ejecutadas el 21-11-2026 con `curl` desde la instancia EC2 `lab-node` contra el backend iniciado con `npm start` y la base `ferreteria_bn` en RDS.
 
-| Caso | Resultado esperado | Resultado obtenido |
-|---|---|---|
-| Login válido | 200 con accessToken | Pendiente |
-| Login con contraseña incorrecta | 401 "Credenciales inválidas" | Pendiente |
-| Ruta protegida sin token | 401 | Pendiente |
-| Ruta protegida con token alterado | 401 | Pendiente |
-| Registro con correo repetido | 409 | Pendiente |
-| Registro con datos inválidos | 400 | Pendiente |
-| `GET /api/productos` | 200 con la lista | Pendiente |
-| `GET /api/productos/999` | 404 | Pendiente |
+| # | Caso | Resultado esperado | Resultado obtenido |
+|---|---|---|---|
+| 1 | Registro válido | 201 | 201: usuario creado con rol CLIENTE, sin contraseña ni hash en la respuesta |
+| 2 | Registro con correo repetido | 409 | 409: "El correo ya está registrado" |
+| 3 | Registro con datos inválidos | 400 | 400: mensaje de validación |
+| 4 | Login con contraseña incorrecta | 401 genérico | 401: "Credenciales inválidas" |
+| 5 | `/api/auth/me` sin token | 401 | 401: "Token ausente o inválido" |
+| 6 | `/api/auth/me` con token alterado | 401 | 401: "Token ausente o inválido" |
+| 7 | Login válido | 200 con accessToken | 200: accessToken, tokenType Bearer, expiresIn 15m |
+| 8 | `/api/auth/me` con token válido | 200 con los datos del usuario | 200: id, nombre, correo y rol CLIENTE |
+| 9 | `GET /api/productos/999` | 404 | 404: "Producto no encontrado" |
+| 10 | `GET /api/productos/1` | 200 con el detalle | 200: Martillo carpintero, categoría Herramientas manuales |
+| 11 | `GET /api/health` | 200 con la base disponible | 200: `baseDeDatos: ok` |
+| 12 | `GET /api/productos` | 200 con la lista | 200: 6 productos |
+
+**No probado todavía:** token vencido (la vigencia es de 15 minutos), rol insuficiente (no existen aún rutas de administración), acceso a registros ajenos, comportamiento ante la desactivación de una cuenta e integración con el frontend en el navegador. Las pruebas de la API fueron por línea de comandos; no se ha usado Postman ni Swagger UI.
 
 ## 9. Estado del trabajo
 
-- **Hecho (escrito, por probar):** estructura del proyecto, conexión a la base, `health`, registro, login con JWT, `me`, catálogo de lectura, middlewares de autenticación y roles; modelo de datos y diagrama de secuencia diseñados.
-- **Pendiente:** ejecutar el esquema en RDS y probar todo en EC2, endpoints de administración, categorías y solicitudes, Swagger/OpenAPI, límite de intentos de login, integración con el frontend.
-- **Dificultades:** _se irán registrando_.
+- **Hecho y probado:** estructura del proyecto, conexión a RDS, esquema aplicado, `health`, registro, login con JWT, `me`, catálogo de lectura, middlewares de autenticación y de roles (el de roles aún sin rutas que lo usen), modelo de datos y diagrama de secuencia.
+- **Escrito, por probar (21-11-2026):** CRUD de usuarios solo para ADMIN, Swagger UI en `/api/docs`, CORS configurable y script `crear-admin`.
+- **Pendiente:** endpoints de administración de productos y categorías, solicitudes, límite de intentos de login, mantener el proceso activo en EC2 (hoy se inicia a mano con `npm start`), HTTPS, prueba de token vencido, integración con el frontend y sus pruebas.
+- **Dificultades:** el esquema SQL se ejecutó dos veces por error y duplicó los 6 productos iniciales; se eliminaron los repetidos y se reinició la secuencia de ids. Antes de usar la clave de la base en el `.env` hubo que repetir el paso de guardarla, porque un pegado doble de comandos pudo haberla alterado.
+- **Próximos pasos (dos semanas):** 1) endpoints de administración de productos y categorías con `requerirRol('ADMIN')`; 2) solicitudes y su detalle, con el total y el precio calculados por el servidor; 3) Swagger UI con OpenAPI; 4) conectar el login y el catálogo del frontend a la API; 5) pruebas de roles, token vencido y registros ajenos; 6) mantener el proceso activo y revisar HTTPS.
 
 ## 10. Checklist
 
-- [ ] Repositorio nuevo para el backend, separado del frontend
-- [ ] README con proyecto, caso, alcance e integrantes
+- [x] Repositorio nuevo para el backend, separado del frontend
+- [x] README con proyecto, caso, alcance e integrantes
 - [ ] README del backend enlaza al frontend y viceversa
-- [ ] Tecnología y ejecución (EC2 o Lambda) justificadas
-- [ ] Base de datos definida y diagrama actualizado (sin diccionario de datos)
+- [x] Tecnología y ejecución (EC2 o Lambda) justificadas
+- [x] Base de datos definida y diagrama actualizado (sin diccionario de datos)
 - [ ] Diagramas en Drive con acceso de lectura para el docente
-- [ ] Responsabilidades del backend y de los integrantes explicadas
-- [ ] Estructura, conexión a datos y primeros endpoints, con su estado real
+- [x] Responsabilidades del backend y de los integrantes explicadas
+- [x] Estructura, conexión a datos y primeros endpoints, con su estado real
 - [ ] API documentada con OpenAPI/Swagger
-- [ ] Operaciones de la API relacionadas con el frontend
+- [x] Operaciones de la API relacionadas con el frontend
 - [ ] Protección de contraseñas investigada y justificada, sin credenciales reales
-- [ ] Flujo JWT y permisos diseñados; implementado vs pendiente
+- [x] Flujo JWT y permisos diseñados; implementado vs pendiente
 - [ ] Diagrama de secuencia propio con casos de rechazo
-- [ ] Pruebas reales registradas
-- [ ] README explica cómo ejecutar o desplegar
-- [ ] Trabajo organizado para dos semanas, con próximos pasos
+- [x] Pruebas reales registradas
+- [x] README explica cómo ejecutar o desplegar
+- [x] Trabajo organizado para dos semanas, con próximos pasos
 - [ ] Todos pueden explicar decisiones, código y avance

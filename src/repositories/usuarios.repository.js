@@ -6,6 +6,13 @@ const SELECT_USUARIO = `
   JOIN roles r ON r.id = u.rol_id
 `;
 
+// Versión pública: nunca incluye el hash de la contraseña
+const SELECT_PUBLICO = `
+  SELECT u.id, u.nombre, u.correo, u.activo, r.nombre AS rol, u.creado_en
+  FROM usuarios u
+  JOIN roles r ON r.id = u.rol_id
+`;
+
 async function buscarPorCorreo(correo) {
   const result = await pool.query(`${SELECT_USUARIO} WHERE u.correo = $1`, [correo]);
   return result.rows[0] || null;
@@ -26,4 +33,28 @@ async function crear({ nombre, correo, passwordHash, rolNombre }) {
   return result.rows[0];
 }
 
-module.exports = { buscarPorCorreo, buscarPorId, crear };
+async function listar() {
+  const result = await pool.query(`${SELECT_PUBLICO} ORDER BY u.id`);
+  return result.rows;
+}
+
+async function obtener(id) {
+  const result = await pool.query(`${SELECT_PUBLICO} WHERE u.id = $1`, [id]);
+  return result.rows[0] || null;
+}
+
+async function actualizar(id, { nombre, correo, rolNombre, activo, passwordHash }) {
+  await pool.query(
+    `UPDATE usuarios
+     SET nombre = $2, correo = $3, rol_id = (SELECT id FROM roles WHERE nombre = $4), activo = $5,
+         password_hash = COALESCE($6, password_hash)
+     WHERE id = $1`,
+    [id, nombre, correo, rolNombre, activo, passwordHash ?? null]
+  );
+}
+
+async function desactivar(id) {
+  await pool.query('UPDATE usuarios SET activo = FALSE WHERE id = $1', [id]);
+}
+
+module.exports = { buscarPorCorreo, buscarPorId, crear, listar, obtener, actualizar, desactivar };
