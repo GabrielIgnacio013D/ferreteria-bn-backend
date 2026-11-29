@@ -297,6 +297,7 @@ async function ejecutar() {
   verificar('POST /productos sin token', await llamar('POST', '/productos', { body: cuerpoProducto }), 401);
   verificar('POST /productos con rol CLIENTE', await llamar('POST', '/productos', { token: tokenA, body: cuerpoProducto }), 403);
   verificar('POST /productos con precio 0', await llamar('POST', '/productos', { token: tokenAdmin, body: { ...cuerpoProducto, precio: 0 } }), 400);
+  verificar('POST /productos con stock negativo', await llamar('POST', '/productos', { token: tokenAdmin, body: { ...cuerpoProducto, stock: -1 } }), 400);
   verificar('POST /productos con oferta que no es verdadero/falso', await llamar('POST', '/productos', { token: tokenAdmin, body: { ...cuerpoProducto, oferta: 'si' } }), 400);
   const crearProd = await llamar('POST', '/productos', { token: tokenAdmin, body: cuerpoProducto });
   verificar('POST /productos como ADMIN (en oferta)', crearProd, 201, (d) => (d && d.oferta === true) || 'oferta no guardada');

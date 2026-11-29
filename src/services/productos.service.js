@@ -10,9 +10,9 @@ function parsearId(valor, nombre = 'id') {
   return id;
 }
 
-// Acepta un número entero o un texto numérico ("12"); rechaza vacíos, decimales y otros tipos
+// Acepta un entero mayor o igual a 0 o un texto numérico ("12"); rechaza vacíos, decimales, negativos y otros tipos
 function aEntero(valor, mensaje) {
-  const esNumero = typeof valor === 'number' && Number.isInteger(valor);
+  const esNumero = typeof valor === 'number' && Number.isInteger(valor) && valor >= 0;
   const esTexto = typeof valor === 'string' && /^\d+$/.test(valor.trim());
   if (!esNumero && !esTexto) throw new ErrorNegocio(400, mensaje);
   return Number(valor);
@@ -36,12 +36,7 @@ function validarProducto(datos) {
     throw new ErrorNegocio(400, 'La URL de la imagen admite como máximo 255 caracteres');
   }
   const categoriaId = aEntero(datos.categoria_id, 'La categoría es obligatoria (categoria_id)');
-  // Si no viene, el producto queda fuera de oferta; si viene, debe ser true o false
-  if (datos.oferta != null && typeof datos.oferta !== 'boolean') {
-    throw new ErrorNegocio(400, 'El campo oferta debe ser verdadero o falso');
-  }
-  const oferta = datos.oferta === true;
-  return { nombre, descripcion, precio, stock, stockCritico, imagenUrl, categoriaId, oferta };
+  return { nombre, descripcion, precio, stock, stockCritico, imagenUrl, categoriaId };
 }
 
 async function exigirCategoria(categoriaId) {
@@ -91,4 +86,3 @@ async function desactivar(idParam) {
   await productosRepository.desactivar(id);
 }
 
-module.exports = { listar, obtener, crear, actualizar, actualizarStock, desactivar };
