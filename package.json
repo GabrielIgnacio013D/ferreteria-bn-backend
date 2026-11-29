@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node --env-file=.env server.js",
     "dev": "node --env-file=.env --watch server.js",
-    "crear-admin": "node --env-file=.env scripts/crear-admin.js"
+    "crear-admin": "node --env-file=.env scripts/crear-admin.js",
+    "pruebas": "node --env-file=.env scripts/pruebas-integracion.js"
   },
   "license": "ISC",
   "dependencies": {

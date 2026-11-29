@@ -17,7 +17,7 @@ module.exports = {
   openapi: '3.0.3',
   info: {
     title: 'API Ferretería BN',
-    version: '0.4.0',
+    version: '0.5.0',
     description:
       'Backend REST de la Ferretería BN (DSY1104). Para probar rutas protegidas: ejecuta `POST /auth/login`, ' +
       'copia el `accessToken`, pulsa **Authorize** y pégalo (sin la palabra Bearer). Los datos de los ejemplos son ficticios.'
@@ -118,6 +118,7 @@ module.exports = {
           stock: { type: 'integer', example: 25 },
           stock_critico: { type: 'integer', example: 5 },
           imagen_url: { type: 'string', nullable: true, example: null },
+          oferta: { type: 'boolean', example: false, description: 'Producto en oferta (se muestra en /ofertas del frontend)' },
           categoria_id: { type: 'integer', example: 1 },
           categoria: { type: 'string', example: 'Herramientas manuales' }
         }
@@ -132,6 +133,7 @@ module.exports = {
           stock: { type: 'integer', minimum: 0, example: 30 },
           stock_critico: { type: 'integer', minimum: 0, default: 5, example: 5 },
           imagen_url: { type: 'string', nullable: true, maxLength: 255, example: null },
+          oferta: { type: 'boolean', default: false, description: 'Si se omite, el producto queda fuera de oferta', example: false },
           categoria_id: { type: 'integer', minimum: 1, example: 1 }
         }
       },

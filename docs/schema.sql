@@ -32,6 +32,7 @@ CREATE TABLE productos (
   stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
   stock_critico INTEGER NOT NULL DEFAULT 5 CHECK (stock_critico >= 0),
   imagen_url VARCHAR(255),
+  oferta BOOLEAN NOT NULL DEFAULT FALSE,
   categoria_id INTEGER NOT NULL REFERENCES categorias(id) ON DELETE RESTRICT,
   activo BOOLEAN NOT NULL DEFAULT TRUE,
   creado_en TIMESTAMP NOT NULL DEFAULT NOW()
