@@ -69,7 +69,7 @@ async function eliminar(idParam) {
   try {
     await categoriasRepository.eliminar(id);
   } catch (err) {
-    if (err.code === '23503') {
+    if ((err.code === '23503' || err.code === '23001')) {
       throw new ErrorNegocio(409, 'No se puede eliminar: la categoría tiene productos asociados');
     }
     throw err;
