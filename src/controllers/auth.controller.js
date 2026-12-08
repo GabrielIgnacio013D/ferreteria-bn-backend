@@ -1,4 +1,5 @@
 const authService = require('../services/auth.service');
+const usuariosService = require('../services/usuarios.service');
 
 function responderError(err, res) {
   if (err && err.status) {
@@ -27,8 +28,41 @@ async function login(req, res) {
 }
 
 // El usuario sale del token validado, nunca de un id enviado por el cliente
-function perfil(req, res) {
-  res.status(200).json(req.usuario);
+async function perfil(req, res) {
+  try {
+    const u = await usuariosService.obtener(req.usuario.id);
+    res.status(200).json({
+      id: u.id,
+      nombre: u.nombre,
+      correo: u.correo,
+      rol: u.rol,
+      telefono: u.telefono,
+      direccion: u.direccion,
+      cuenta_corriente: u.cuenta_corriente,
+      limite_credito: u.limite_credito
+    });
+  } catch (err) {
+    responderError(err, res);
+  }
 }
 
-module.exports = { registrar, login, perfil };
+// El usuario edita solo sus propios datos personales
+async function actualizarPerfil(req, res) {
+  try {
+    const u = await usuariosService.actualizarPerfil(req.usuario, req.body || {});
+    res.status(200).json({
+      id: u.id,
+      nombre: u.nombre,
+      correo: u.correo,
+      rol: u.rol,
+      telefono: u.telefono,
+      direccion: u.direccion,
+      cuenta_corriente: u.cuenta_corriente,
+      limite_credito: u.limite_credito
+    });
+  } catch (err) {
+    responderError(err, res);
+  }
+}
+
+module.exports = { registrar, login, perfil, actualizarPerfil };

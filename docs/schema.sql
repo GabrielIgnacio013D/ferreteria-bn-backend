@@ -15,13 +15,18 @@ CREATE TABLE usuarios (
   password_hash VARCHAR(100) NOT NULL,
   rol_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
   activo BOOLEAN NOT NULL DEFAULT TRUE,
+  telefono VARCHAR(30),
+  direccion VARCHAR(255),
+  cuenta_corriente BOOLEAN NOT NULL DEFAULT FALSE,
+  limite_credito INTEGER NOT NULL DEFAULT 0 CHECK (limite_credito >= 0),
   creado_en TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE categorias (
   id SERIAL PRIMARY KEY,
   nombre VARCHAR(80) NOT NULL UNIQUE,
-  descripcion VARCHAR(255)
+  descripcion VARCHAR(255),
+  padre_id INTEGER REFERENCES categorias(id) ON DELETE RESTRICT
 );
 
 CREATE TABLE productos (
@@ -45,6 +50,11 @@ CREATE TABLE solicitudes (
     CHECK (estado IN ('PENDIENTE', 'CONFIRMADA', 'ENVIADA', 'ENTREGADA', 'CANCELADA')),
   total INTEGER NOT NULL DEFAULT 0 CHECK (total >= 0),
   direccion VARCHAR(255) NOT NULL DEFAULT '',
+  modalidad VARCHAR(10) NOT NULL DEFAULT 'RETIRO' CHECK (modalidad IN ('RETIRO', 'DESPACHO')),
+  forma_pago VARCHAR(20) NOT NULL DEFAULT 'CONTADO' CHECK (forma_pago IN ('CONTADO', 'CUENTA_CORRIENTE')),
+  pagada BOOLEAN NOT NULL DEFAULT FALSE,
+  latitud NUMERIC(9, 6),
+  longitud NUMERIC(9, 6),
   creado_en TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
@@ -58,7 +68,7 @@ CREATE TABLE detalle_solicitud (
 );
 
 -- Datos iniciales de prueba (los usuarios se crean desde la API, para guardar el hash con bcrypt)
-INSERT INTO roles (nombre) VALUES ('ADMIN'), ('CLIENTE');
+INSERT INTO roles (nombre) VALUES ('ADMIN'), ('VENDEDOR'), ('CLIENTE');
 
 INSERT INTO categorias (nombre, descripcion) VALUES
   ('Herramientas manuales', 'Martillos, alicates, destornilladores'),
@@ -73,3 +83,8 @@ INSERT INTO productos (nombre, descripcion, precio, stock, stock_critico, catego
   ('Sierra circular', 'Sierra circular de 7 1/4 pulgadas', 69990, 6, 2, 2),
   ('Caja de clavos', 'Clavos de 2 pulgadas, 1 kg', 2500, 100, 20, 3),
   ('Pintura látex blanca', 'Galón de 4 litros', 15990, 12, 4, 4);
+
+-- Subcategorías de ejemplo
+INSERT INTO categorias (nombre, descripcion, padre_id) VALUES
+  ('Martillos', 'Martillos y mazos', 1),
+  ('Alicates', 'Alicates y tenazas', 1);

@@ -26,6 +26,27 @@ function validarDescripcion(valor) {
   return descripcion === '' ? null : descripcion;
 }
 
+// Subcategorías de un solo nivel: el padre debe existir y ser una categoría raíz
+async function validarPadre(valor, idPropio) {
+  if (valor === undefined || valor === null || valor === '') return null;
+  const padreId = Number(valor);
+  if (!Number.isInteger(padreId) || padreId <= 0) {
+    throw new ErrorNegocio(400, 'La categoría padre debe ser un id entero positivo');
+  }
+  if (idPropio !== undefined && padreId === idPropio) {
+    throw new ErrorNegocio(400, 'Una categoría no puede ser su propia subcategoría');
+  }
+  const padre = await categoriasRepository.buscarPorId(padreId);
+  if (!padre) throw new ErrorNegocio(404, 'La categoría padre no existe');
+  if (padre.padre_id !== null) {
+    throw new ErrorNegocio(400, 'Solo se admite un nivel de subcategorías');
+  }
+  if (idPropio !== undefined && (await categoriasRepository.contarHijas(idPropio)) > 0) {
+    throw new ErrorNegocio(409, 'Una categoría con subcategorías no puede pasar a ser subcategoría');
+  }
+  return padreId;
+}
+
 async function listar() {
   return categoriasRepository.listar();
 }
@@ -39,8 +60,9 @@ async function obtener(idParam) {
 async function crear(datos) {
   const nombre = validarNombre(datos.nombre);
   const descripcion = validarDescripcion(datos.descripcion);
+  const padreId = await validarPadre(datos.padre_id);
   try {
-    const creada = await categoriasRepository.crear({ nombre, descripcion });
+    const creada = await categoriasRepository.crear({ nombre, descripcion, padreId });
     return categoriasRepository.buscarPorId(creada.id);
   } catch (err) {
     if (err.code === '23505') throw new ErrorNegocio(409, 'Ya existe una categoría con ese nombre');
@@ -53,8 +75,9 @@ async function actualizar(idParam, datos) {
   if (!(await categoriasRepository.buscarPorId(id))) throw new ErrorNegocio(404, 'Categoría no encontrada');
   const nombre = validarNombre(datos.nombre);
   const descripcion = validarDescripcion(datos.descripcion);
+  const padreId = datos.padre_id === undefined ? (await categoriasRepository.buscarPorId(id)).padre_id : await validarPadre(datos.padre_id, id);
   try {
-    await categoriasRepository.actualizar(id, { nombre, descripcion });
+    await categoriasRepository.actualizar(id, { nombre, descripcion, padreId });
   } catch (err) {
     if (err.code === '23505') throw new ErrorNegocio(409, 'Ya existe una categoría con ese nombre');
     throw err;
@@ -70,7 +93,7 @@ async function eliminar(idParam) {
     await categoriasRepository.eliminar(id);
   } catch (err) {
     if ((err.code === '23503' || err.code === '23001')) {
-      throw new ErrorNegocio(409, 'No se puede eliminar: la categoría tiene productos asociados');
+      throw new ErrorNegocio(409, 'No se puede eliminar: la categoría tiene productos o subcategorías asociados');
     }
     throw err;
   }

@@ -410,7 +410,9 @@ async function ejecutar() {
   await llamar('PATCH', `/solicitudes/${idSol4}/estado`, { token: tokenAdmin, body: { estado: 'CANCELADA' } });
 
   // ---------------------------------------------------------------- 6. Bajas lógicas
-  grupo('6. Desactivación (se conserva el historial)');
+  await pruebasFormaE(tokenAdmin, tokenB);
+
+  grupo('11. Desactivación (se conserva el historial)');
   verificar('DELETE /productos/:id desactiva el producto', await llamar('DELETE', `/productos/${idProd}`, { token: tokenAdmin }), 204);
   verificar('El producto desactivado deja de aparecer en el catálogo', await llamar('GET', `/productos/${idProd}`), 404);
   verificar('DELETE /usuarios/:id desactiva al usuario', await llamar('DELETE', `/usuarios/${idC}`, { token: tokenAdmin }), 204);
@@ -418,6 +420,94 @@ async function ejecutar() {
   await llamar('DELETE', `/usuarios/${idA}`, { token: tokenAdmin });
   verificar('Un token emitido antes de desactivar la cuenta deja de servir', await llamar('GET', '/auth/me', { token: tokenA }), 401);
   await llamar('DELETE', `/usuarios/${idB}`, { token: tokenAdmin });
+}
+
+// ------------------------------------------------------------------ 7. Forma E: Ferretería Los Maestros
+async function pruebasFormaE(tokenAdmin, tokenB) {
+  grupo('7. Rol Vendedor, subcategorías y perfil');
+  const correoV = `v.${sufijo}@prueba.cl`;
+  const regV = await llamar('POST', '/usuarios', {
+    token: tokenAdmin,
+    body: { nombre: `Vendedor ${sufijo}`, correo: correoV, password: CLAVE, rol: 'VENDEDOR' }
+  });
+  verificar('ADMIN crea un usuario con rol VENDEDOR', regV, 201, (d) => (d && d.rol === 'VENDEDOR') || 'rol incorrecto');
+  const idV = exigir(regV.datos && regV.datos.id, 'No se pudo crear al vendedor');
+  const loginV = await llamar('POST', '/auth/login', { body: { correo: correoV, password: CLAVE } });
+  const tokenV = exigir(loginV.datos && loginV.datos.accessToken, 'Sin token del vendedor');
+  verificar('El VENDEDOR no gestiona usuarios (GET /usuarios)', await llamar('GET', '/usuarios', { token: tokenV }), 403);
+  verificar('El VENDEDOR no crea productos (catálogo es del ADMIN)', await llamar('POST', '/productos', { token: tokenV, body: {} }), 403);
+
+  const cat = await llamar('POST', '/categorias', { token: tokenAdmin, body: { nombre: `Cat FE ${sufijo}` } });
+  verificar('POST /categorias crea una categoría raíz', cat, 201, (d) => (d && d.padre_id === null) || 'padre_id inesperado');
+  const idCat = exigir(cat.datos && cat.datos.id, 'No se pudo crear la categoría');
+  const sub = await llamar('POST', '/categorias', { token: tokenAdmin, body: { nombre: `Sub FE ${sufijo}`, padre_id: idCat } });
+  verificar('POST /categorias con padre_id crea una subcategoría', sub, 201, (d) => (d && d.padre_id === idCat) || 'padre no asociado');
+  const idSub = exigir(sub.datos && sub.datos.id, 'No se pudo crear la subcategoría');
+  verificar('No se admiten sub-subcategorías (un solo nivel)', await llamar('POST', '/categorias', { token: tokenAdmin, body: { nombre: `Sub2 FE ${sufijo}`, padre_id: idSub } }), 400);
+  verificar('Categoría padre inexistente', await llamar('POST', '/categorias', { token: tokenAdmin, body: { nombre: `Sub3 FE ${sufijo}`, padre_id: 999999 } }), 404);
+  verificar('No se elimina una categoría con subcategorías', await llamar('DELETE', `/categorias/${idCat}`, { token: tokenAdmin }), 409);
+
+  verificar('PATCH /auth/me: el cliente edita su perfil', await llamar('PATCH', '/auth/me', { token: tokenB, body: { nombre: `Cliente B ${sufijo}`, telefono: '+56 9 1234 5678', direccion: 'Av. del Mar 1500, La Serena' } }), 200,
+    (d) => (d && d.telefono === '+56 9 1234 5678') || 'perfil no actualizado');
+  verificar('PATCH /auth/me con teléfono inválido', await llamar('PATCH', '/auth/me', { token: tokenB, body: { nombre: 'X', telefono: 'abc' } }), 400);
+
+  grupo('8. Cobertura de despacho');
+  verificar('GET /cobertura (público): zona de la tienda', await llamar('GET', '/cobertura'), 200, (d) => (d && d.tienda && d.radio_km > 0) || 'sin zona');
+  verificar('Dirección en el centro de La Serena: dentro de la zona', await llamar('GET', '/cobertura?lat=-29.9027&lng=-71.2519'), 200, (d) => d && d.dentro === true || 'debería estar dentro');
+  verificar('Dirección en Santiago: fuera de la zona', await llamar('GET', '/cobertura?lat=-33.4489&lng=-70.6693'), 200, (d) => d && d.dentro === false || 'debería estar fuera');
+  verificar('Coordenadas no numéricas', await llamar('GET', '/cobertura?lat=abc&lng=1'), 400);
+
+  grupo('9. Pedidos con retiro/despacho, stock y cuenta corriente');
+  const prod = await llamar('POST', '/productos', {
+    token: tokenAdmin,
+    body: { nombre: `Producto prueba FE ${sufijo}`, descripcion: 'Producto temporal', precio: 1000, stock: 10, stock_critico: 3, categoria_id: idSub }
+  });
+  verificar('ADMIN crea un producto en una subcategoría', prod, 201);
+  const idP = exigir(prod.datos && prod.datos.id, 'No se pudo crear el producto');
+  const items = (cantidad) => [{ producto_id: idP, cantidad }];
+
+  verificar('El VENDEDOR actualiza el inventario (PATCH stock)', await llamar('PATCH', `/productos/${idP}/stock`, { token: tokenV, body: { stock: 8 } }), 200);
+  await verificarStock('El stock quedó en 8', idP, 8);
+
+  verificar('Pedido con despacho sin coordenadas', await llamar('POST', '/solicitudes', { token: tokenB, body: { modalidad: 'DESPACHO', direccion: 'Obra 1, La Serena', items: items(1) } }), 400);
+  verificar('Pedido con despacho fuera de la zona de cobertura', await llamar('POST', '/solicitudes', { token: tokenB, body: { modalidad: 'DESPACHO', direccion: 'Obra lejana, Santiago', latitud: -33.4489, longitud: -70.6693, items: items(1) } }), 409);
+  await verificarStock('Un despacho rechazado no descuenta stock', idP, 8);
+  const despacho = await llamar('POST', '/solicitudes', { token: tokenB, body: { modalidad: 'DESPACHO', direccion: 'Obra 2, La Serena', latitud: -29.9027, longitud: -71.2519, items: items(1) } });
+  verificar('Pedido con despacho dentro de la zona', despacho, 201, (d) => (d && d.modalidad === 'DESPACHO' && d.total === 1000) || 'modalidad o total incorrectos');
+  await verificarStock('El pedido descuenta el stock', idP, 7);
+  verificar('Pedido con retiro en tienda (sin dirección)', await llamar('POST', '/solicitudes', { token: tokenB, body: { modalidad: 'RETIRO', items: items(1) } }), 201, (d) => (d && d.modalidad === 'RETIRO') || 'modalidad incorrecta');
+  await verificarStock('El retiro descuenta el stock', idP, 6);
+  verificar('Más unidades que el stock: 409 sin stock negativo', await llamar('POST', '/solicitudes', { token: tokenB, body: { modalidad: 'RETIRO', items: items(50) } }), 409);
+  await verificarStock('El stock no cambió tras el rechazo', idP, 6);
+  verificar('Modalidad inválida', await llamar('POST', '/solicitudes', { token: tokenB, body: { modalidad: 'DRON', items: items(1) } }), 400);
+
+  verificar('Cuenta corriente sin estar habilitado', await llamar('POST', '/solicitudes', { token: tokenB, body: { forma_pago: 'CUENTA_CORRIENTE', items: items(1) } }), 403);
+  const idB = (await llamar('GET', '/auth/me', { token: tokenB })).datos.id;
+  const habilitar = await llamar('PUT', `/usuarios/${idB}`, { token: tokenAdmin, body: { nombre: `Cliente B ${sufijo}`, correo: `b.${sufijo}@prueba.cl`, rol: 'CLIENTE', activo: true, cuenta_corriente: true, limite_credito: 3000 } });
+  verificar('ADMIN habilita la cuenta corriente con límite de $3.000', habilitar, 200, (d) => (d && d.cuenta_corriente === true && d.limite_credito === 3000) || 'cuenta no habilitada');
+  const cc1 = await llamar('POST', '/solicitudes', { token: tokenB, body: { forma_pago: 'CUENTA_CORRIENTE', items: items(2) } });
+  verificar('Pedido a cuenta corriente dentro del límite', cc1, 201, (d) => (d && d.forma_pago === 'CUENTA_CORRIENTE' && d.pagada === false) || 'forma de pago incorrecta');
+  const idCc = exigir(cc1.datos && cc1.datos.id, 'No se creó el pedido a cuenta corriente');
+  verificar('GET /cuenta-corriente/me: saldo pendiente de $2.000', await llamar('GET', '/cuenta-corriente/me', { token: tokenB }), 200, (d) => (d && d.saldo_pendiente === 2000 && d.disponible === 1000) || 'saldo incorrecto');
+  verificar('Pedido que supera el límite de crédito', await llamar('POST', '/solicitudes', { token: tokenB, body: { forma_pago: 'CUENTA_CORRIENTE', items: items(2) } }), 409);
+
+  verificar('Un cliente no ve la cuenta de otro (403)', await llamar('GET', `/cuenta-corriente/${idB}`, { token: (await llamar('POST', '/auth/login', { body: { correo: `a.${sufijo}@prueba.cl`, password: CLAVE } })).datos?.accessToken }), 403);
+  verificar('El VENDEDOR consulta la cuenta de un cliente', await llamar('GET', `/cuenta-corriente/${idB}`, { token: tokenV }), 200, (d) => (d && d.saldo_pendiente === 2000) || 'saldo incorrecto');
+  verificar('El cliente no registra pagos (403)', await llamar('PATCH', `/solicitudes/${idCc}/pago`, { token: tokenB }), 403);
+  verificar('El VENDEDOR registra el pago', await llamar('PATCH', `/solicitudes/${idCc}/pago`, { token: tokenV }), 200, (d) => (d && d.pagada === true) || 'no quedó pagada');
+  verificar('El saldo pendiente vuelve a $0', await llamar('GET', '/cuenta-corriente/me', { token: tokenB }), 200, (d) => (d && d.saldo_pendiente === 0) || 'saldo distinto de 0');
+  verificar('No se paga dos veces la misma solicitud', await llamar('PATCH', `/solicitudes/${idCc}/pago`, { token: tokenV }), 409);
+  verificar('El VENDEDOR cambia el estado de un pedido', await llamar('PATCH', `/solicitudes/${despacho.datos.id}/estado`, { token: tokenV, body: { estado: 'CONFIRMADA' } }), 200);
+
+  grupo('10. Reportes y alertas');
+  verificar('Reporte de productos críticos (VENDEDOR)', await llamar('GET', '/reportes/criticos', { token: tokenV }), 200, (d) => Array.isArray(d) || 'no es una lista');
+  verificar('Reporte de más vendidos (ADMIN)', await llamar('GET', '/reportes/mas-vendidos?limite=5', { token: tokenAdmin }), 200, (d) => (Array.isArray(d) && d.length <= 5) || 'lista incorrecta');
+  verificar('Más vendidos con límite inválido', await llamar('GET', '/reportes/mas-vendidos?limite=0', { token: tokenAdmin }), 400);
+  verificar('Compras por cliente (ADMIN)', await llamar('GET', '/reportes/compras-por-cliente', { token: tokenAdmin }), 200, (d) => (Array.isArray(d) && d.some((c) => c.id === idB)) || 'falta el cliente de prueba');
+  verificar('Los reportes no son para CLIENTE', await llamar('GET', '/reportes/criticos', { token: tokenB }), 403);
+
+  await llamar('DELETE', `/productos/${idP}`, { token: tokenAdmin });
+  await llamar('DELETE', `/usuarios/${idV}`, { token: tokenAdmin });
 }
 
 function informe() {

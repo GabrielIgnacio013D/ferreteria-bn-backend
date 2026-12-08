@@ -217,3 +217,16 @@ Ejecutadas el 21-11-2026 con `curl` desde la instancia EC2 `lab-node` contra el 
 - [x] README explica cómo ejecutar o desplegar
 - [x] Trabajo organizado para dos semanas, con próximos pasos
 - [ ] Todos pueden explicar decisiones, código y avance
+
+## EFT · Forma E (Ferretería Los Maestros)
+
+Roles: **ADMIN** (catálogo, categorías, usuarios, reportes), **VENDEDOR** (inventario y pedidos; recibe 403 en usuarios) y **CLIENTE** (solo sus pedidos y su cuenta).
+
+- **Migración:** aplicar una vez `docs/migracion-eft.sql` sobre la base existente (agrega rol VENDEDOR, perfil, cuenta corriente, subcategorías, modalidad, forma de pago y coordenadas). Es segura de repetir.
+- **Subcategorías:** `padre_id` en `/categorias` (un solo nivel).
+- **Perfil:** `PATCH /auth/me` (nombre, teléfono y dirección).
+- **Retiro o despacho:** `modalidad` en `POST /solicitudes`. El despacho exige dirección y coordenadas dentro de la zona (409 si está fuera). Consulta pública: `GET /cobertura` y `GET /cobertura?lat=..&lng=..`.
+- **Cuenta corriente:** la habilita el ADMIN con un límite de crédito. `forma_pago: CUENTA_CORRIENTE` registra el pedido como pago pendiente; supera el límite → 409. Consultas en `/cuenta-corriente/me`, `/cuenta-corriente` y `/cuenta-corriente/{usuarioId}`; el personal registra el pago con `PATCH /solicitudes/{id}/pago`.
+- **Reportes (ADMIN y VENDEDOR):** `/reportes/criticos`, `/reportes/mas-vendidos` y `/reportes/compras-por-cliente`.
+- **Pruebas de integración:** `scripts/pruebas-integracion.js` cubre estos casos (grupos 7 a 10).
+- **Swagger:** `/api/docs`, versión 1.0.0.

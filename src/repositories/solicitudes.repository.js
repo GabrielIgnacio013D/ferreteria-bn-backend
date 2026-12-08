@@ -2,6 +2,7 @@ const pool = require('../config/db');
 
 const SELECT_SOLICITUD = `
   SELECT s.id, s.estado, s.total, s.direccion, s.creado_en,
+         s.modalidad, s.forma_pago, s.pagada, s.latitud, s.longitud,
          u.id AS usuario_id, u.nombre AS cliente_nombre, u.correo AS cliente_correo
   FROM solicitudes s
   JOIN usuarios u ON u.id = s.usuario_id
@@ -42,7 +43,7 @@ async function buscarPorId(id, db = pool) {
 
 // Bloquea la fila hasta terminar la transacción, para que dos cambios de estado no se pisen
 async function bloquearPorId(db, id) {
-  const result = await db.query('SELECT id, usuario_id, estado FROM solicitudes WHERE id = $1 FOR UPDATE', [id]);
+  const result = await db.query('SELECT id, usuario_id, estado, forma_pago, pagada FROM solicitudes WHERE id = $1 FOR UPDATE', [id]);
   return result.rows[0] || null;
 }
 
@@ -67,10 +68,11 @@ async function obtenerProductosActivos(db, ids) {
   return result.rows;
 }
 
-async function insertarSolicitud(db, { usuarioId, direccion, total }) {
+async function insertarSolicitud(db, { usuarioId, direccion, total, modalidad, formaPago, latitud, longitud }) {
   const result = await db.query(
-    'INSERT INTO solicitudes (usuario_id, direccion, total) VALUES ($1, $2, $3) RETURNING id',
-    [usuarioId, direccion, total]
+    `INSERT INTO solicitudes (usuario_id, direccion, total, modalidad, forma_pago, latitud, longitud)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [usuarioId, direccion, total, modalidad, formaPago, latitud, longitud]
   );
   return result.rows[0].id;
 }
@@ -80,6 +82,10 @@ async function insertarDetalle(db, solicitudId, { productoId, cantidad, precioUn
     'INSERT INTO detalle_solicitud (solicitud_id, producto_id, cantidad, precio_unitario) VALUES ($1, $2, $3, $4)',
     [solicitudId, productoId, cantidad, precioUnitario]
   );
+}
+
+async function marcarPagada(db, id) {
+  await db.query('UPDATE solicitudes SET pagada = TRUE WHERE id = $1', [id]);
 }
 
 async function actualizarEstado(db, id, estado) {
@@ -109,6 +115,7 @@ module.exports = {
   insertarSolicitud,
   insertarDetalle,
   actualizarEstado,
+  marcarPagada,
   descontarStock,
   devolverStock
 };

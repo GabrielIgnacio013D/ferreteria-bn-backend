@@ -17,7 +17,7 @@ module.exports = {
   openapi: '3.0.3',
   info: {
     title: 'API Ferretería BN',
-    version: '0.5.0',
+    version: '1.0.0',
     description:
       'Backend REST de la Ferretería BN (DSY1104). Para probar rutas protegidas: ejecuta `POST /auth/login`, ' +
       'copia el `accessToken`, pulsa **Authorize** y pégalo (sin la palabra Bearer). Los datos de los ejemplos son ficticios.'
@@ -29,7 +29,10 @@ module.exports = {
     { name: 'Usuarios', description: 'Gestión de usuarios (solo ADMIN)' },
     { name: 'Categorías', description: 'Categorías del catálogo: lectura pública, escritura solo ADMIN' },
     { name: 'Productos', description: 'Catálogo: lectura pública, escritura solo ADMIN' },
-    { name: 'Solicitudes', description: 'Flujo principal: solicitudes de compra y cambio de estado (requiere sesión)' }
+    { name: 'Solicitudes', description: 'Flujo principal: solicitudes de compra y cambio de estado (requiere sesión)' },
+    { name: 'Cobertura', description: 'Zona de despacho de la tienda (La Serena): consulta pública' },
+    { name: 'Cuenta corriente', description: 'Saldo pendiente e historial a crédito: el cliente ve la suya; ADMIN y VENDEDOR ven todas' },
+    { name: 'Reportes', description: 'Productos críticos, más vendidos y compras por cliente (ADMIN y VENDEDOR)' }
   ],
   components: {
     securitySchemes: {
@@ -82,7 +85,11 @@ module.exports = {
           nombre: { type: 'string', example: 'Pedro Ejemplo' },
           correo: { type: 'string', example: 'pedro@example.com' },
           activo: { type: 'boolean', example: true },
-          rol: { type: 'string', enum: ['ADMIN', 'CLIENTE'], example: 'CLIENTE' },
+          rol: { type: 'string', enum: ['ADMIN', 'VENDEDOR', 'CLIENTE'], example: 'CLIENTE' },
+          telefono: { type: 'string', nullable: true, example: '+56 9 1234 5678' },
+          direccion: { type: 'string', nullable: true, example: 'Av. del Mar 1500, La Serena' },
+          cuenta_corriente: { type: 'boolean', example: false },
+          limite_credito: { type: 'integer', description: 'Pesos', example: 0 },
           creado_en: { type: 'string', format: 'date-time', example: '2026-11-21T19:30:00.000Z' }
         }
       },
@@ -93,7 +100,9 @@ module.exports = {
           nombre: { type: 'string', maxLength: 100, example: 'Pedro Ejemplo' },
           correo: { type: 'string', format: 'email', example: 'pedro@example.com' },
           password: { type: 'string', minLength: 8, maxLength: 72, example: 'OtraClave12345' },
-          rol: { type: 'string', enum: ['ADMIN', 'CLIENTE'], default: 'CLIENTE', example: 'CLIENTE' }
+          rol: { type: 'string', enum: ['ADMIN', 'VENDEDOR', 'CLIENTE'], default: 'CLIENTE', example: 'CLIENTE' },
+          cuenta_corriente: { type: 'boolean', default: false, description: 'Solo ADMIN la habilita' },
+          limite_credito: { type: 'integer', minimum: 0, default: 0, example: 500000 }
         }
       },
       UsuarioActualizar: {
@@ -103,8 +112,10 @@ module.exports = {
         properties: {
           nombre: { type: 'string', maxLength: 100, example: 'Pedro Ejemplo Actualizado' },
           correo: { type: 'string', format: 'email', example: 'pedro@example.com' },
-          rol: { type: 'string', enum: ['ADMIN', 'CLIENTE'], example: 'CLIENTE' },
+          rol: { type: 'string', enum: ['ADMIN', 'VENDEDOR', 'CLIENTE'], example: 'CLIENTE' },
           activo: { type: 'boolean', example: true },
+          cuenta_corriente: { type: 'boolean', example: true },
+          limite_credito: { type: 'integer', minimum: 0, example: 500000 },
           password: { type: 'string', minLength: 8, maxLength: 72, description: 'Opcional: nueva contraseña', example: 'NuevaClave12345' }
         }
       },
@@ -148,6 +159,8 @@ module.exports = {
           id: { type: 'integer', example: 1 },
           nombre: { type: 'string', example: 'Herramientas manuales' },
           descripcion: { type: 'string', nullable: true, example: 'Martillos, alicates, destornilladores' },
+          padre_id: { type: 'integer', nullable: true, description: 'Categoría padre (subcategoría de un nivel)', example: null },
+          padre_nombre: { type: 'string', nullable: true, example: null },
           productos: { type: 'integer', description: 'Cantidad de productos activos', example: 2 }
         }
       },
@@ -156,7 +169,8 @@ module.exports = {
         required: ['nombre'],
         properties: {
           nombre: { type: 'string', maxLength: 80, example: 'Jardinería' },
-          descripcion: { type: 'string', nullable: true, maxLength: 255, example: 'Palas, mangueras y tijeras' }
+          descripcion: { type: 'string', nullable: true, maxLength: 255, example: 'Palas, mangueras y tijeras' },
+          padre_id: { type: 'integer', nullable: true, description: 'Opcional: id de la categoría raíz que la contiene', example: 1 }
         }
       },
       ClienteSolicitud: {
@@ -203,10 +217,14 @@ module.exports = {
       },
       SolicitudCrear: {
         type: 'object',
-        required: ['direccion', 'items'],
-        description: 'El cliente envía solo qué productos y cuántos. No se aceptan precios, total ni usuario.',
+        required: ['items'],
+        description: 'El cliente envía solo qué productos y cuántos. No se aceptan precios, total ni usuario. Con modalidad DESPACHO la dirección y las coordenadas son obligatorias y deben estar dentro de la zona de cobertura (409 si no).',
         properties: {
-          direccion: { type: 'string', minLength: 3, maxLength: 255, example: 'Av. Siempre Viva 742, Buin' },
+          modalidad: { type: 'string', enum: ['RETIRO', 'DESPACHO'], default: 'RETIRO', example: 'DESPACHO' },
+          forma_pago: { type: 'string', enum: ['CONTADO', 'CUENTA_CORRIENTE'], default: 'CONTADO', description: 'CUENTA_CORRIENTE solo para clientes habilitados y dentro de su límite de crédito' },
+          direccion: { type: 'string', minLength: 3, maxLength: 255, example: 'Av. del Mar 1500, La Serena' },
+          latitud: { type: 'number', example: -29.9 },
+          longitud: { type: 'number', example: -71.25 },
           items: {
             type: 'array',
             minItems: 1,
@@ -231,6 +249,116 @@ module.exports = {
     }
   },
   paths: {
+    '/cobertura': {
+      get: {
+        tags: ['Cobertura'],
+        summary: 'Zona de despacho o comprobación de una dirección',
+        description: 'Sin parámetros devuelve la tienda y el radio. Con lat y lng indica si el punto está dentro de la zona y a qué distancia.',
+        parameters: [
+          { name: 'lat', in: 'query', schema: { type: 'number' }, example: -29.9 },
+          { name: 'lng', in: 'query', schema: { type: 'number' }, example: -71.25 }
+        ],
+        responses: {
+          200: {
+            description: 'Zona de cobertura (y, si se enviaron coordenadas, dentro, distancia_km y radio_km)',
+            content: { 'application/json': { schema: { type: 'object' } } }
+          },
+          400: respuestaError('Coordenadas inválidas')
+        }
+      }
+    },
+    '/cuenta-corriente/me': {
+      get: {
+        tags: ['Cuenta corriente'],
+        summary: 'Mi cuenta corriente',
+        description: 'Saldo pendiente, límite, disponible y pedidos a crédito del usuario autenticado.',
+        security: seguridad,
+        responses: {
+          200: { description: 'Resumen de la cuenta', content: { 'application/json': { schema: { type: 'object' } } } },
+          401: respuestaError('Token ausente, inválido o vencido')
+        }
+      }
+    },
+    '/cuenta-corriente': {
+      get: {
+        tags: ['Cuenta corriente'],
+        summary: 'Clientes con cuenta corriente y su saldo (ADMIN, VENDEDOR)',
+        security: seguridad,
+        responses: {
+          200: { description: 'Lista de cuentas', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } },
+          401: respuestaError('Token ausente, inválido o vencido'),
+          403: respuestaError('Rol sin permiso')
+        }
+      }
+    },
+    '/cuenta-corriente/{usuarioId}': {
+      get: {
+        tags: ['Cuenta corriente'],
+        summary: 'Cuenta corriente de un cliente (ADMIN, VENDEDOR)',
+        security: seguridad,
+        parameters: [{ name: 'usuarioId', in: 'path', required: true, schema: { type: 'integer', minimum: 1 } }],
+        responses: {
+          200: { description: 'Resumen de la cuenta', content: { 'application/json': { schema: { type: 'object' } } } },
+          401: respuestaError('Token ausente, inválido o vencido'),
+          403: respuestaError('Rol sin permiso'),
+          404: respuestaError('Usuario no encontrado')
+        }
+      }
+    },
+    '/solicitudes/{id}/pago': {
+      patch: {
+        tags: ['Solicitudes'],
+        summary: 'Registrar el pago de una solicitud a cuenta corriente (ADMIN, VENDEDOR)',
+        description: 'Marca la solicitud como pagada y baja el saldo pendiente del cliente.',
+        security: seguridad,
+        parameters: [{ ...idParam, description: 'Identificador numérico de la solicitud' }],
+        responses: {
+          200: { description: 'Solicitud actualizada', content: { 'application/json': { schema: { $ref: '#/components/schemas/Solicitud' } } } },
+          401: respuestaError('Token ausente, inválido o vencido'),
+          403: respuestaError('Rol sin permiso'),
+          404: respuestaError('Solicitud no encontrada'),
+          409: respuestaError('No es a cuenta corriente, está cancelada o ya estaba pagada')
+        }
+      }
+    },
+    '/reportes/criticos': {
+      get: {
+        tags: ['Reportes'],
+        summary: 'Productos bajo su umbral de reposición',
+        security: seguridad,
+        responses: {
+          200: { description: 'Productos críticos', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } },
+          401: respuestaError('Token ausente, inválido o vencido'),
+          403: respuestaError('Rol sin permiso')
+        }
+      }
+    },
+    '/reportes/mas-vendidos': {
+      get: {
+        tags: ['Reportes'],
+        summary: 'Productos más vendidos (sin solicitudes canceladas)',
+        security: seguridad,
+        parameters: [{ name: 'limite', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } }],
+        responses: {
+          200: { description: 'Ranking por unidades', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } },
+          400: respuestaError('Límite inválido'),
+          401: respuestaError('Token ausente, inválido o vencido'),
+          403: respuestaError('Rol sin permiso')
+        }
+      }
+    },
+    '/reportes/compras-por-cliente': {
+      get: {
+        tags: ['Reportes'],
+        summary: 'Pedidos y monto comprado por cliente',
+        security: seguridad,
+        responses: {
+          200: { description: 'Compras por cliente', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } },
+          401: respuestaError('Token ausente, inválido o vencido'),
+          403: respuestaError('Rol sin permiso')
+        }
+      }
+    },
     '/health': {
       get: {
         tags: ['Salud'],
@@ -285,6 +413,32 @@ module.exports = {
       }
     },
     '/auth/me': {
+      patch: {
+        tags: ['Autenticación'],
+        summary: 'Editar mi perfil',
+        description: 'El usuario edita solo su nombre, teléfono y dirección (nunca rol, correo ni cuenta corriente).',
+        security: seguridad,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  nombre: { type: 'string', maxLength: 100, example: 'Ana Prueba' },
+                  telefono: { type: 'string', example: '+56 9 1234 5678' },
+                  direccion: { type: 'string', maxLength: 255, example: 'Av. del Mar 1500, La Serena' }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          200: { description: 'Perfil actualizado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Usuario' } } } },
+          400: respuestaError('Datos inválidos'),
+          401: respuestaError('Token ausente, inválido o vencido')
+        }
+      },
       get: {
         tags: ['Autenticación'],
         summary: 'Datos del usuario autenticado',

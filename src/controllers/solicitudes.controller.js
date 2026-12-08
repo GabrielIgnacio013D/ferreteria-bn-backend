@@ -33,4 +33,12 @@ async function cambiarEstado(req, res) {
   }
 }
 
-module.exports = { crear, listar, obtener, cambiarEstado };
+async function registrarPago(req, res) {
+  try {
+    res.status(200).json(await solicitudesService.registrarPago(req.params.id));
+  } catch (err) {
+    responderError(err, res, 'solicitudes');
+  }
+}
+
+module.exports = { crear, listar, obtener, cambiarEstado, registrarPago };
