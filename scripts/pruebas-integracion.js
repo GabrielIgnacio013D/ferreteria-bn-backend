@@ -318,7 +318,7 @@ async function ejecutar() {
   grupo('5. Flujo principal: solicitudes');
   verificar('POST /solicitudes sin token', await llamar('POST', '/solicitudes', { body: { direccion: 'Calle 1', items: [{ producto_id: idProd, cantidad: 1 }] } }), 401);
   verificar('POST /solicitudes sin productos', await llamar('POST', '/solicitudes', { token: tokenA, body: { direccion: 'Calle de Prueba 123', items: [] } }), 400);
-  verificar('POST /solicitudes sin dirección', await llamar('POST', '/solicitudes', { token: tokenA, body: { items: [{ producto_id: idProd, cantidad: 1 }] } }), 400);
+  verificar('POST /solicitudes con despacho y sin dirección', await llamar('POST', '/solicitudes', { token: tokenA, body: { modalidad: 'DESPACHO', items: [{ producto_id: idProd, cantidad: 1 }] } }), 400);
   verificar('POST /solicitudes con un producto que no existe', await crearSolicitud(tokenA, 999999, 1), 400);
   verificar(
     'POST /solicitudes con más unidades que el stock',
@@ -474,11 +474,13 @@ async function pruebasFormaE(tokenAdmin, tokenB) {
   await verificarStock('Un despacho rechazado no descuenta stock', idP, 8);
   const despacho = await llamar('POST', '/solicitudes', { token: tokenB, body: { modalidad: 'DESPACHO', direccion: 'Obra 2, La Serena', latitud: -29.9027, longitud: -71.2519, items: items(1) } });
   verificar('Pedido con despacho dentro de la zona', despacho, 201, (d) => (d && d.modalidad === 'DESPACHO' && d.total === 1000) || 'modalidad o total incorrectos');
-  await verificarStock('El pedido descuenta el stock', idP, 7);
+  await verificarStock('Crear el pedido no descuenta stock todavía', idP, 8);
   verificar('Pedido con retiro en tienda (sin dirección)', await llamar('POST', '/solicitudes', { token: tokenB, body: { modalidad: 'RETIRO', items: items(1) } }), 201, (d) => (d && d.modalidad === 'RETIRO') || 'modalidad incorrecta');
-  await verificarStock('El retiro descuenta el stock', idP, 6);
+  const idDespacho = despacho.datos.id;
+  verificar('El VENDEDOR confirma el pedido de despacho', await llamar('PATCH', `/solicitudes/${idDespacho}/estado`, { token: tokenV, body: { estado: 'CONFIRMADA' } }), 200);
+  await verificarStock('Al confirmar se descuenta el stock (8 - 1)', idP, 7);
   verificar('Más unidades que el stock: 409 sin stock negativo', await llamar('POST', '/solicitudes', { token: tokenB, body: { modalidad: 'RETIRO', items: items(50) } }), 409);
-  await verificarStock('El stock no cambió tras el rechazo', idP, 6);
+  await verificarStock('El stock no cambió tras el rechazo', idP, 7);
   verificar('Modalidad inválida', await llamar('POST', '/solicitudes', { token: tokenB, body: { modalidad: 'DRON', items: items(1) } }), 400);
 
   verificar('Cuenta corriente sin estar habilitado', await llamar('POST', '/solicitudes', { token: tokenB, body: { forma_pago: 'CUENTA_CORRIENTE', items: items(1) } }), 403);
@@ -497,7 +499,6 @@ async function pruebasFormaE(tokenAdmin, tokenB) {
   verificar('El VENDEDOR registra el pago', await llamar('PATCH', `/solicitudes/${idCc}/pago`, { token: tokenV }), 200, (d) => (d && d.pagada === true) || 'no quedó pagada');
   verificar('El saldo pendiente vuelve a $0', await llamar('GET', '/cuenta-corriente/me', { token: tokenB }), 200, (d) => (d && d.saldo_pendiente === 0) || 'saldo distinto de 0');
   verificar('No se paga dos veces la misma solicitud', await llamar('PATCH', `/solicitudes/${idCc}/pago`, { token: tokenV }), 409);
-  verificar('El VENDEDOR cambia el estado de un pedido', await llamar('PATCH', `/solicitudes/${despacho.datos.id}/estado`, { token: tokenV, body: { estado: 'CONFIRMADA' } }), 200);
 
   grupo('10. Reportes y alertas');
   verificar('Reporte de productos críticos (VENDEDOR)', await llamar('GET', '/reportes/criticos', { token: tokenV }), 200, (d) => Array.isArray(d) || 'no es una lista');
